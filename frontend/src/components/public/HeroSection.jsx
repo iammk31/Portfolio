@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { portfolioApi } from '../../api/portfolioApi';
 import { IconResolver } from '../common/IconResolver';
 
@@ -119,7 +120,7 @@ function buildProceduralStagehand() {
   return { group, bones: { Spine1: spine, LeftArm: leftArm, RightArm: rightArm, LeftForeArm: leftForeArm, RightForeArm: rightForeArm, LeftLeg: leftLeg, RightLeg: rightLeg } };
 }
 
-export function HeroSection({ profile, interests = [], socialLinks = [], activeResume, settings }) {
+export function HeroSection({ profile, interests = [], socialLinks = [], activeResume, settings, startIntro = true }) {
   const heroRef = useRef(null);
   const leftColRef = useRef(null);
   const rightColRef = useRef(null);
@@ -150,11 +151,25 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
     return () => clearInterval(id);
   }, [interestLabels.length]);
 
-  const threeRef = useRef({ renderer: null, scene: null, camera: null, manGroup: null, bones: {}, walkPhase: 0 });
+  const threeRef = useRef({
+    renderer: null,
+    scene: null,
+    camera: null,
+    manGroup: null,
+    mixer: null,
+    actWalk: null,
+    actIdle: null,
+    bones: {},
+    modelReady: false,
+    isProceduralFallback: false,
+    walkPhase: 0,
+  });
+  const startIntroRef = useRef(startIntro);
+  const introStartedRef = useRef(false);
   const animStateRef = useRef({
     name: 'idle',
     t: 0,
-    man: { x: -70, yaw: Math.PI / 2, amp: 0, ampT: 0, alpha: 1, vis: false, v: 195, x0: 0, armWeight: 0, armPull: 0, lean: 0 },
+    man: { x: -70, yaw: Math.PI / 2, amp: 0, ampT: 0, alpha: 1, vis: false, v: 165, x0: 0, armWeight: 0, armPull: 0, lean: 0 },
     target: null,
     particles: [],
     a0: undefined,
@@ -261,6 +276,7 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
     state.name = 'done';
     state.particles = [];
     state.man.vis = false;
+    introStartedRef.current = true;
     curtainModeRef.current = 'opened';
     if (stageRef.current) stageRef.current.className = 'stage opened';
     if (heroRef.current) {
@@ -271,6 +287,16 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
   }, []);
 
   const replayIntro = useCallback(() => {
+    const state = animStateRef.current;
+    state.name = 'idle';
+    state.target = null;
+    state.particles = [];
+    state.a0 = undefined;
+    state.man.vis = false;
+    state.man.alpha = 1;
+    curtainModeRef.current = 'idle';
+    introStartedRef.current = true;
+    if (stageRef.current) stageRef.current.className = 'stage';
     if (heroRef.current) {
       heroRef.current.classList.remove('show-text', 'show-arch', 'show-photo', 'done', 'flashing');
     }
@@ -279,8 +305,17 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
       frameRef.current.style.setProperty('--r', '0px');
     }
     setIsIntroRunning(true);
-    go('enter');
-  }, [go]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => goRef.current?.('enter'), 80);
+  }, []);
+
+  useEffect(() => {
+    startIntroRef.current = startIntro;
+    if (startIntro && threeRef.current.modelReady && !introStartedRef.current) {
+      introStartedRef.current = true;
+      goRef.current?.('enter');
+    }
+  }, [startIntro]);
 
   const bloomRadiusRef = useRef({ current: 0, target: 0, raf: 0 });
 
@@ -335,19 +370,172 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(0, heroEl.clientWidth, heroEl.clientHeight, 0, -500, 500);
+    const camera = new THREE.OrthographicCamera(0, heroEl.clientWidth, heroEl.clientHeight, 0, -1000, 1000);
+    camera.position.z = 450;
+
     const renderer = new THREE.WebGLRenderer({ canvas: stageCanvas, alpha: true, antialias: true });
     renderer.setPixelRatio(dpr);
     renderer.setSize(heroEl.clientWidth, heroEl.clientHeight);
+    if ('outputColorSpace' in renderer) {
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+    }
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
 
-    scene.add(new THREE.AmbientLight(0xffffff, 1.0));
-    const keyLight = new THREE.DirectionalLight(0xe0e7ff, 1.5);
-    keyLight.position.set(120, 220, 200);
+    scene.add(new THREE.AmbientLight(0xffecd8, 0.9));
+    const keyLight = new THREE.DirectionalLight(0xfff3e4, 1.8);
+    keyLight.position.set(heroEl.clientWidth * 0.45, heroEl.clientHeight + 250, 350);
     scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x3b82f6, 1.2);
+    rimLight.position.set(heroEl.clientWidth * 0.6, heroEl.clientHeight * 0.5, -280);
+    scene.add(rimLight);
+    const fillLight = new THREE.DirectionalLight(0xd6b99a, 0.65);
+    fillLight.position.set(heroEl.clientWidth * 0.2, heroEl.clientHeight * 0.2, 200);
+    scene.add(fillLight);
 
-    const { group: manGroup, bones } = buildProceduralStagehand();
-    scene.add(manGroup);
-    threeRef.current = { renderer, scene, camera, manGroup, bones, walkPhase: 0 };
+    threeRef.current = {
+      renderer,
+      scene,
+      camera,
+      manGroup: null,
+      mixer: null,
+      actWalk: null,
+      actIdle: null,
+      bones: {},
+      modelReady: false,
+      isProceduralFallback: false,
+      walkPhase: 0,
+    };
+
+    const startWalkIfReady = () => {
+      if (destroyed) return;
+      threeRef.current.modelReady = true;
+      if (startIntroRef.current && !introStartedRef.current) {
+        introStartedRef.current = true;
+        goRef.current?.('enter');
+      }
+    };
+
+    const gltfLoader = new GLTFLoader();
+    const glbCandidates = ['/wall-blast/man.glb', './wall-blast/man.glb'];
+    const animCandidates = ['/wall-blast/anims.json', './wall-blast/anims.json'];
+
+    const onModelParsed = (gltf) => {
+      if (destroyed) return;
+      const manGroup = new THREE.Group();
+      manGroup.rotation.order = 'YXZ';
+      const model = gltf.scene;
+      manGroup.add(model);
+      scene.add(manGroup);
+
+      const bonesMap = {};
+      model.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+          o.frustumCulled = false;
+          if (o.name === 'Wolf3D_Headwear') o.visible = false;
+        }
+        if (o.isBone) bonesMap[o.name] = o;
+      });
+
+      if (bonesMap.Head) {
+        const hairGroup = new THREE.Group();
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x181412, roughness: 0.82 });
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.114, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.6),
+          hairMat
+        );
+        dome.scale.set(1.02, 0.98, 1.15);
+        hairGroup.add(dome);
+
+        const fringe = new THREE.Mesh(
+          new THREE.SphereGeometry(0.108, 16, 12, 0, Math.PI, 0, Math.PI * 0.4),
+          hairMat
+        );
+        fringe.rotation.x = -0.25;
+        fringe.position.set(0, 0.02, 0.012);
+        hairGroup.add(fringe);
+
+        const attachPos = bonesMap.HeadTop_End
+          ? bonesMap.HeadTop_End.position.clone().multiplyScalar(0.58)
+          : new THREE.Vector3(0, 0.16, 0);
+        hairGroup.position.copy(attachPos);
+        hairGroup.position.z += 0.005;
+        bonesMap.Head.add(hairGroup);
+      }
+
+      const bbox = new THREE.Box3().setFromObject(model);
+      const modelH = bbox.max.y - bbox.min.y || 1.85;
+      manGroup.scale.setScalar(BH / modelH);
+
+      const mixer = new THREE.AnimationMixer(model);
+      threeRef.current.manGroup = manGroup;
+      threeRef.current.mixer = mixer;
+      threeRef.current.bones = bonesMap;
+      threeRef.current.isProceduralFallback = false;
+
+      const loadClips = async () => {
+        for (const p of animCandidates) {
+          try {
+            const res = await fetch(p);
+            if (res.ok) {
+              const data = await res.json();
+              const clips = data.map((c) => THREE.AnimationClip.parse(c));
+              const walkClip = clips.find((c) => c.name === 'walk');
+              const idleClip = clips.find((c) => c.name === 'idle');
+              if (walkClip) {
+                const actWalk = mixer.clipAction(walkClip);
+                actWalk.play();
+                actWalk.setEffectiveWeight(0);
+                threeRef.current.actWalk = actWalk;
+              }
+              if (idleClip) {
+                const actIdle = mixer.clipAction(idleClip);
+                actIdle.play();
+                actIdle.setEffectiveWeight(1);
+                threeRef.current.actIdle = actIdle;
+              }
+              return true;
+            }
+          } catch (_) {
+            // Try next candidate
+          }
+        }
+        return false;
+      };
+
+      loadClips().finally(startWalkIfReady);
+    };
+
+    const loadGlb = async () => {
+      for (const p of glbCandidates) {
+        try {
+          const res = await fetch(p);
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            gltfLoader.parse(buf, '', onModelParsed, () => {
+              const fallback = buildProceduralStagehand();
+              scene.add(fallback.group);
+              threeRef.current.manGroup = fallback.group;
+              threeRef.current.bones = fallback.bones;
+              threeRef.current.isProceduralFallback = true;
+              startWalkIfReady();
+            });
+            return;
+          }
+        } catch (_) {
+          // Try next candidate
+        }
+      }
+      const fallback = buildProceduralStagehand();
+      scene.add(fallback.group);
+      threeRef.current.manGroup = fallback.group;
+      threeRef.current.bones = fallback.bones;
+      threeRef.current.isProceduralFallback = true;
+      startWalkIfReady();
+    };
+    loadGlb();
 
     const curtainCtx = curtainCanvas.getContext('2d');
     const emberCtx = emberCanvas.getContext('2d');
@@ -356,13 +544,15 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
     const resize = () => {
       const W = heroEl.clientWidth;
       const H = heroEl.clientHeight;
+      camera.left = 0;
       camera.right = W;
       camera.top = H;
+      camera.bottom = 0;
       camera.updateProjectionMatrix();
       renderer.setSize(W, H);
       [curtainCanvas, emberCanvas, dustCanvas].forEach((c) => {
-        c.width = W * dpr;
-        c.height = H * dpr;
+        c.width = Math.round(W * dpr);
+        c.height = Math.round(H * dpr);
       });
     };
     resize();
@@ -383,78 +573,129 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
       if (!curtainCtx) return;
       const Ww = heroEl.clientWidth;
       const Hh = heroEl.clientHeight;
-      curtainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      curtainCtx.clearRect(0, 0, Ww, Hh);
+      if (!Ww || !Hh) return;
 
       const mode = curtainModeRef.current;
-      if (mode === 'opened') return;
-
       const cState = curtainStateRef.current;
       if (mode !== cState.mode) {
         cState.mode = mode;
         cState.t0 = now;
       }
-      const el = now - cState.t0;
-      const openAmt = mode === 'open' ? eio3(cl(el / 1.55)) : 0;
-      if (mode === 'open' && openAmt >= 0.999) {
-        curtainModeRef.current = 'opened';
-        return;
-      }
-      const tugAmt = mode === 'tug' ? Math.sin(cl(el / 0.42) * Math.PI) : 0;
+      const T = now - cState.t0;
+      const PW = Ww * 0.51;
+      const G = PW * GATHER;
+      const tugPx = Ww * 0.018;
+      let tug = 0;
+      if (mode === 'tug') tug = 1 - Math.exp(-9 * T) * Math.cos(11 * T);
+      else if (mode === 'open') tug = 1 - ss(0, 0.35, T);
+
+      curtainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      curtainCtx.clearRect(0, 0, Ww, Hh);
+
+      if (mode === 'opened') return;
 
       for (let side = 0; side < 2; side++) {
-        const s = side === 0 ? -1 : 1;
         const X = cState.X[side];
-        const edge = Ww / 2;
-        const openTarget = side === 0 ? Ww * 0.08 : Ww * 0.92;
-        const tugShift = s * -22 * tugAmt;
-
         for (let k = 0; k <= CK; k++) {
-          const v = k / CK;
-          const gatherCurve = Math.sin(v * Math.PI * 0.72);
-          const span = lerp(Ww / 2, Ww * GATHER, openAmt);
-          const innerX = lerp(edge + tugShift, openTarget, openAmt) + s * gatherCurve * openAmt * 18;
-          const outerX = side === 0 ? innerX - span : innerX + span;
-
+          const yr = k / CK;
+          const row = k * (CN + 1);
           for (let j = 0; j <= CN; j++) {
             const u = j / CN;
-            const wave = Math.sin(u * PLEAT * Math.PI * 2 + now * 1.4 + v * 1.8) * (1.8 + openAmt * 2.5);
-            X[k * (CN + 1) + j] = lerp(outerX, innerX, side === 0 ? u : 1 - u) + wave;
+            const rest = u * PW;
+            const fin = u * G;
+            const f =
+              mode === 'open'
+                ? eio3(Math.min(1, Math.max(0, (T - 0.02 - ((1 - u) * 0.34 + yr * yr * 0.2)) / 1.15)))
+                : 0;
+            let x = rest + (fin - rest) * f;
+            x += tug * tugPx * Math.pow(u, 3) * (1 - 0.45 * yr);
+            const sp =
+              mode === 'open'
+                ? Math.min(
+                    1,
+                    Math.abs(
+                      eio3(
+                        Math.min(1, Math.max(0, (T + 0.03 - 0.02 - (1 - u) * 0.34 - yr * yr * 0.2) / 1.15))
+                      ) - f
+                    ) * 28
+                  )
+                : 0;
+            x -= sp * Math.sin(yr * 5.2 + u * 4 - T * 7) * 7 * yr * u;
+            if (mode === 'open' && T > 0.5) {
+              x -= Math.exp(-2.6 * (T - 0.5)) * Math.sin(T * 7 + u * 2) * 11 * yr * yr * u;
+            }
+            if (mode === 'idle' || mode === 'tug') {
+              x += Math.sin(now * 1.5 + u * 2) * 1.1 * yr * u;
+            }
+            X[row + j] = x;
+          }
+          for (let j = CN - 1; j >= 0; j--) {
+            if (X[row + j] > X[row + j + 1] - 1.1) X[row + j] = X[row + j + 1] - 1.1;
+          }
+          for (let j = 1; j <= CN; j++) {
+            if (X[row + j] < X[row + j - 1] + 0.4) X[row + j] = X[row + j - 1] + 0.4;
           }
         }
 
+        curtainCtx.save();
+        if (side) {
+          curtainCtx.translate(Ww, 0);
+          curtainCtx.scale(-1, 1);
+        }
         for (let j = 0; j < CN; j++) {
-          const col = CBASE[j];
-          const shade = 0.85 + 0.15 * Math.sin((j / CN) * PLEAT * Math.PI * 2);
-          curtainCtx.fillStyle = `rgb(${Math.round(col[0] * shade)},${Math.round(col[1] * shade)},${Math.round(col[2] * shade)})`;
+          const u = (j + 0.5) / CN;
+          const colP = CBASE[j];
           for (let k = 0; k < CK; k++) {
-            const i0 = k * (CN + 1) + j;
-            const i1 = (k + 1) * (CN + 1) + j;
+            const a = k * (CN + 1) + j;
+            const b = (k + 1) * (CN + 1) + j;
             const y0 = (k / CK) * Hh;
             const y1 = ((k + 1) / CK) * Hh;
+            const wPleat = (X[a + 1] - X[a] + X[b + 1] - X[b]) / 2;
+            const ratio = Math.min(1.4, wPleat / (PW / CN));
+            const squeeze = Math.max(0, 1 - ratio);
+            const dk =
+              1 -
+              squeeze * 0.55 * (0.4 + 0.6 * (j % 3 === 0 ? 1 : 0)) -
+              Math.pow(u, 8) * 0.5 * (1 - squeeze * 0.3);
+            const lift = squeeze * 0.1 * (j & 1);
+            curtainCtx.fillStyle = `rgb(${Math.min(255, colP[0] * dk * (1 + lift) + 2) | 0},${
+              Math.min(255, colP[1] * dk * (1 + lift) + 3) | 0
+            },${Math.min(255, colP[2] * dk * (1 + lift) + 6) | 0})`;
             curtainCtx.beginPath();
-            curtainCtx.moveTo(X[i0], y0);
-            curtainCtx.lineTo(X[i0 + 1], y0);
-            curtainCtx.lineTo(X[i1 + 1], y1);
-            curtainCtx.lineTo(X[i1], y1);
+            curtainCtx.moveTo(X[a] - 0.5, y0);
+            curtainCtx.lineTo(X[a + 1] + 0.5, y0);
+            curtainCtx.lineTo(X[b + 1] + 0.5, y1 + 0.5);
+            curtainCtx.lineTo(X[b] - 0.5, y1 + 0.5);
             curtainCtx.closePath();
             curtainCtx.fill();
           }
+          const a = CK * (CN + 1) + j;
+          const a2 = (CK - 1) * (CN + 1) + j;
+          curtainCtx.fillStyle = j & 1 ? 'rgba(147,197,253,0.52)' : 'rgba(59,130,246,0.52)';
+          const hy = Hh - 15;
+          const hx0 = X[a2] + (X[a] - X[a2]) * (1 - 15 / (Hh / CK));
+          const hx1 = X[a2 + 1] + (X[a + 1] - X[a2 + 1]) * (1 - 15 / (Hh / CK));
+          curtainCtx.beginPath();
+          curtainCtx.moveTo(hx0 - 0.5, hy);
+          curtainCtx.lineTo(hx1 + 0.5, hy);
+          curtainCtx.lineTo(X[a + 1] + 0.5, Hh);
+          curtainCtx.lineTo(X[a] - 0.5, Hh);
+          curtainCtx.closePath();
+          curtainCtx.fill();
         }
+        curtainCtx.restore();
       }
 
       curtainCtx.globalCompositeOperation = 'source-atop';
       const vg = curtainCtx.createLinearGradient(0, 0, 0, Hh);
       vg.addColorStop(0, 'rgba(0,0,0,0.62)');
-      vg.addColorStop(0.25, 'rgba(0,0,0,0)');
-      vg.addColorStop(0.75, 'rgba(0,0,0,0)');
-      vg.addColorStop(1, 'rgba(0,0,0,0.68)');
+      vg.addColorStop(0.2, 'rgba(0,0,0,0)');
+      vg.addColorStop(0.72, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.72)');
       curtainCtx.fillStyle = vg;
       curtainCtx.fillRect(0, 0, Ww, Hh);
       curtainCtx.globalCompositeOperation = 'source-over';
     };
-
-    go('enter');
 
     let lastTime = performance.now();
     let rafId = 0;
@@ -475,46 +716,46 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
         case 'enter':
           state.man.amp += (1 - state.man.amp) * Math.min(1, dt * 5);
           state.man.x += state.man.v * dt;
-          if (state.man.x >= W / 2 - 85) go('turnIn');
+          if (state.man.x >= W / 2 - 85) goRef.current?.('turnIn');
           break;
         case 'turnIn': {
-          const u = cl(t / 0.7);
+          const u = cl(t / 0.95);
           state.man.yaw = Math.PI / 2 + (Math.PI / 2) * eio(u);
           state.man.amp = 1 - ss(0, 0.85, u);
           state.man.x = state.man.x0 + (W / 2 - state.man.x0) * (1 - (1 - u) * (1 - u));
           if (u >= 1) {
             state.man.amp = 0;
-            go('reach');
+            goRef.current?.('reach');
           }
           break;
         }
         case 'reach':
-          state.man.armWeight = eio(cl(t / 0.5));
-          state.man.lean = lerp(0, 4 * R2, eio(cl(t / 0.5)));
-          if (t > 0.6) go('tug');
+          state.man.armWeight = eio(cl(t / 0.65));
+          state.man.lean = lerp(0, 4 * R2, eio(cl(t / 0.65)));
+          if (t > 0.85) goRef.current?.('tug');
           break;
         case 'tug':
           state.man.armWeight = 1;
-          state.man.lean = lerp(4 * R2, 1 * R2, eio(cl(t / 0.3)));
-          if (t > 0.35) go('pull');
+          state.man.lean = lerp(4 * R2, 1 * R2, eio(cl(t / 0.35)));
+          if (t > 0.42) goRef.current?.('pull');
           break;
         case 'pull':
-          state.man.armPull = eob(cl(t / 0.45), 1.15);
-          state.man.lean = lerp(1 * R2, -4 * R2, eio(cl(t / 0.45)));
-          if (t > 0.65) go('release');
+          state.man.armPull = eob(cl(t / 0.55), 1.15);
+          state.man.lean = lerp(1 * R2, -4 * R2, eio(cl(t / 0.55)));
+          if (t > 0.8) goRef.current?.('release');
           break;
         case 'release':
-          state.man.armWeight = 1 - eio(cl(t / 0.55));
-          state.man.armPull = 1 - eio(cl(t / 0.55));
-          state.man.lean = lerp(-4 * R2, 0, eio(cl(t / 0.55)));
-          if (t > 0.75) go('turnOut');
+          state.man.armWeight = 1 - eio(cl(t / 0.7));
+          state.man.armPull = 1 - eio(cl(t / 0.7));
+          state.man.lean = lerp(-4 * R2, 0, eio(cl(t / 0.7)));
+          if (t > 1.05) goRef.current?.('turnOut');
           break;
         case 'turnOut': {
-          const u = cl(t / 0.65);
+          const u = cl(t / 0.9);
           state.man.yaw = Math.PI - (Math.PI / 2) * eio(u);
           state.man.amp = 0.6 * ss(0, 0.35, u);
           state.man.x += state.man.v * state.man.amp * Math.sin(state.man.yaw) * dt;
-          if (u >= 1) go('walk2');
+          if (u >= 1) goRef.current?.('walk2');
           break;
         }
         case 'walk2': {
@@ -524,20 +765,20 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
           if (state.man.amp > 0.03) state.man.x += state.man.v * state.man.amp * dt;
           if (state.man.ampT === 0 && state.man.amp < 0.03) {
             state.man.amp = 0;
-            go('pause');
+            goRef.current?.('pause');
           }
           break;
         }
         case 'pause':
-          if (t > 0.25) go('dissolve');
+          if (t > 0.45) goRef.current?.('dissolve');
           break;
         case 'dissolve':
           if (state.a0 === undefined) state.a0 = state.man.alpha;
-          state.man.alpha = state.a0 * (1 - ss(0, 0.45, t));
-          if (t > 0.45 && heroEl && !heroEl.classList.contains('show-photo')) {
+          state.man.alpha = state.a0 * (1 - ss(0, 0.55, t));
+          if (t > 0.55 && heroEl && !heroEl.classList.contains('show-photo')) {
             heroEl.classList.add('show-photo');
           }
-          if (t > 1.7) go('done');
+          if (t > 2.2) goRef.current?.('done');
           break;
         default:
           break;
@@ -559,35 +800,78 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
         }
       }
 
-      // Procedural 3D Stagehand update
+      // 3D Realistic Stagehand update
       const tState = threeRef.current;
-      tState.walkPhase += dt * 7 * state.man.amp;
-      manGroup.position.set(state.man.x, H - groundY, 0);
-      manGroup.rotation.y = state.man.yaw;
-      manGroup.visible = state.man.vis && state.man.alpha > 0.01;
-      if (manGroup.visible) {
-        manGroup.traverse((o) => {
-          if (o.isMesh && o.material) {
-            o.material.transparent = true;
-            o.material.opacity = state.man.alpha;
-          }
-        });
-        const swing = Math.sin(tState.walkPhase) * 0.55 * state.man.amp;
-        bones.LeftLeg.rotation.x = swing;
-        bones.RightLeg.rotation.x = -swing;
-        bones.Spine1.rotation.x = state.man.lean;
+      if (tState.renderer && tState.modelReady && tState.manGroup) {
+        if (tState.mixer) {
+          if (tState.actWalk) tState.actWalk.setEffectiveWeight(state.man.amp);
+          if (tState.actIdle) tState.actIdle.setEffectiveWeight(1 - state.man.amp);
+          tState.mixer.update(dt);
+        }
 
-        const w = state.man.armWeight;
-        const p = state.man.armPull;
-        bones.LeftArm.rotation.x = lerp(-swing * 0.6, -1.15, w) + p * 0.65;
-        bones.RightArm.rotation.x = lerp(swing * 0.6, -1.15, w) + p * 0.65;
-        bones.LeftArm.rotation.z = lerp(0.08, 0.45, w) + p * 0.9;
-        bones.RightArm.rotation.z = lerp(-0.08, -0.45, w) - p * 0.9;
-        bones.LeftForeArm.rotation.x = lerp(0, -0.6, w);
-        bones.RightForeArm.rotation.x = lerp(0, -0.6, w);
-        renderer.render(scene, camera);
-      } else {
-        renderer.clear();
+        tState.manGroup.position.set(state.man.x, H - groundY, 0);
+        tState.manGroup.rotation.y = state.man.yaw;
+        tState.manGroup.visible = state.man.vis && state.man.alpha > 0.01;
+
+        if (tState.manGroup.visible) {
+          const isFading = state.man.alpha < 0.995;
+          tState.manGroup.traverse((o) => {
+            if (o.isMesh && o.material) {
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              for (const mat of mats) {
+                if (mat.transparent !== isFading) {
+                  mat.transparent = isFading;
+                  mat.needsUpdate = true;
+                }
+                mat.opacity = state.man.alpha;
+              }
+            }
+          });
+
+          const B = tState.bones;
+          if (tState.isProceduralFallback) {
+            tState.walkPhase += dt * 7 * state.man.amp;
+            const swing = Math.sin(tState.walkPhase) * 0.55 * state.man.amp;
+            if (B.LeftLeg) B.LeftLeg.rotation.x = swing;
+            if (B.RightLeg) B.RightLeg.rotation.x = -swing;
+            if (B.Spine1) B.Spine1.rotation.x = state.man.lean;
+            const w = state.man.armWeight;
+            const p = state.man.armPull;
+            if (B.LeftArm) {
+              B.LeftArm.rotation.x = lerp(-swing * 0.6, -1.15, w) + p * 0.65;
+              B.LeftArm.rotation.z = lerp(0.08, 0.45, w) + p * 0.9;
+            }
+            if (B.RightArm) {
+              B.RightArm.rotation.x = lerp(swing * 0.6, -1.15, w) + p * 0.65;
+              B.RightArm.rotation.z = lerp(-0.08, -0.45, w) - p * 0.9;
+            }
+            if (B.LeftForeArm) B.LeftForeArm.rotation.x = lerp(0, -0.6, w);
+            if (B.RightForeArm) B.RightForeArm.rotation.x = lerp(0, -0.6, w);
+          } else if (B.LeftArm && B.RightArm && B.Spine1) {
+            B.Spine1.rotation.x += state.man.lean;
+            if (state.man.armWeight > 0.01) {
+              const w = state.man.armWeight;
+              B.LeftArm.rotation.x = lerp(B.LeftArm.rotation.x, -1.15, w);
+              B.RightArm.rotation.x = lerp(B.RightArm.rotation.x, -1.15, w);
+              B.LeftArm.rotation.z = lerp(B.LeftArm.rotation.z, 0.45, w);
+              B.RightArm.rotation.z = lerp(B.RightArm.rotation.z, -0.45, w);
+              if (B.LeftForeArm && B.RightForeArm) {
+                B.LeftForeArm.rotation.x = lerp(B.LeftForeArm.rotation.x, -0.65, w);
+                B.RightForeArm.rotation.x = lerp(B.RightForeArm.rotation.x, -0.65, w);
+              }
+            }
+            if (state.man.armPull > 0.01) {
+              const p = state.man.armPull;
+              B.LeftArm.rotation.z = lerp(B.LeftArm.rotation.z, 1.35, p);
+              B.RightArm.rotation.z = lerp(B.RightArm.rotation.z, -1.35, p);
+              B.LeftArm.rotation.x = lerp(B.LeftArm.rotation.x, -0.4, p);
+              B.RightArm.rotation.x = lerp(B.RightArm.rotation.x, -0.4, p);
+            }
+          }
+          tState.renderer.render(scene, camera);
+        } else {
+          tState.renderer.clear();
+        }
       }
 
       if (emberCtx) {
@@ -635,6 +919,7 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
       cancelAnimationFrame(rafId);
       ro.disconnect();
       window.removeEventListener('scroll', handleScroll);
+      threeRef.current.mixer?.stopAllAction();
       renderer.dispose();
     };
   }, [finalState, go]);

@@ -110,6 +110,7 @@ export function HomePage() {
               socialLinks={data.socialLinks}
               activeResume={data.activeResume}
               settings={data.settings}
+              startIntro={introDone}
             />
             <SectionTransition from="#F4F1EA" to="#F4F1EA" variant="ribbon-wave" accentColor={accent} />
           </React.Fragment>
