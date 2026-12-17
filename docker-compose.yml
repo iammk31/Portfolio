@@ -1,0 +1,400 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: portfolio-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-portfolio_admin} -d ${POSTGRES_DB:-portfolio_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    container_name: portfolio-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: portfolio-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-portfolio_rmq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-change_this_rmq_password}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  db-init:
+    build:
+      context: ./database
+      dockerfile: Dockerfile
+    container_name: portfolio-db-init
+    environment:
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@mohitkumar.dev}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-mohit_admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe@2026!}
+      ADMIN_FULL_NAME: ${ADMIN_FULL_NAME:-Mohit Kumar}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  auth-service:
+    build:
+      context: ./services
+      dockerfile: auth-service/Dockerfile
+    container_name: portfolio-auth-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4001
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://portfolio_rmq:change_this_rmq_password@rabbitmq:5672}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-replace_with_a_64_char_random_secret_for_refresh_tokens}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-1d}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  profile-service:
+    build:
+      context: ./services
+      dockerfile: profile-service/Dockerfile
+    container_name: portfolio-profile-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4002
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://portfolio_rmq:change_this_rmq_password@rabbitmq:5672}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4002/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  skills-experience-service:
+    build:
+      context: ./services
+      dockerfile: skills-experience-service/Dockerfile
+    container_name: portfolio-skills-experience-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4003
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://portfolio_rmq:change_this_rmq_password@rabbitmq:5672}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4003/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  project-service:
+    build:
+      context: ./services
+      dockerfile: project-service/Dockerfile
+    container_name: portfolio-project-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4004
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://portfolio_rmq:change_this_rmq_password@rabbitmq:5672}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4004/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  media-service:
+    build:
+      context: ./services
+      dockerfile: media-service/Dockerfile
+    container_name: portfolio-media-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4005
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://portfolio_rmq:change_this_rmq_password@rabbitmq:5672}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      UPLOAD_DIR: /app/uploads
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      MEDIA_PUBLIC_BASE_URL: ${MEDIA_PUBLIC_BASE_URL:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4005/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  contact-service:
+    build:
+      context: ./services
+      dockerfile: contact-service/Dockerfile
+    container_name: portfolio-contact-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4006
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Mohit Kumar Portfolio}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@mohitkumar.dev}
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://portfolio_rmq:change_this_rmq_password@rabbitmq:5672}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4006/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  learning-activity-service:
+    build:
+      context: ./services
+      dockerfile: learning-activity-service/Dockerfile
+    container_name: portfolio-learning-activity-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4007
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://portfolio_rmq:change_this_rmq_password@rabbitmq:5672}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4007/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  analytics-settings-service:
+    build:
+      context: ./services
+      dockerfile: analytics-settings-service/Dockerfile
+    container_name: portfolio-analytics-settings-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4008
+      MASTER_DATABASE_URL: ${MASTER_DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_db}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://portfolio_rmq:change_this_rmq_password@rabbitmq:5672}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4008/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  api-gateway:
+    build:
+      context: ./services
+      dockerfile: api-gateway/Dockerfile
+    container_name: portfolio-api-gateway
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4000
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_64_char_random_secret_for_access_tokens}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      AUTH_SERVICE_URL: http://auth-service:4001
+      PROFILE_SERVICE_URL: http://profile-service:4002
+      SKILLS_EXPERIENCE_SERVICE_URL: http://skills-experience-service:4003
+      PROJECT_SERVICE_URL: http://project-service:4004
+      MEDIA_SERVICE_URL: http://media-service:4005
+      CONTACT_SERVICE_URL: http://contact-service:4006
+      LEARNING_ACTIVITY_SERVICE_URL: http://learning-activity-service:4007
+      ANALYTICS_SETTINGS_SERVICE_URL: http://analytics-settings-service:4008
+    depends_on:
+      - auth-service
+      - profile-service
+      - skills-experience-service
+      - project-service
+      - media-service
+      - contact-service
+      - learning-activity-service
+      - analytics-settings-service
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api/v1
+    container_name: portfolio-frontend
+    restart: unless-stopped
+    depends_on:
+      - api-gateway
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: portfolio-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      frontend:
+        condition: service_started
+      api-gateway:
+        condition: service_healthy
+      media-service:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  uploads_data:

@@ -1,0 +1,16 @@
+{
+  "name": "portfolio-database",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Database migrations and initial seed scripts for Mohit Kumar Portfolio",
+  "scripts": {
+    "migrate": "node migrate.js",
+    "seed": "node seed.js",
+    "init": "node migrate.js && node seed.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "pg": "^8.12.0"
+  }
+}
