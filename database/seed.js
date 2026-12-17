@@ -6,18 +6,18 @@ const connectionString = process.env.MASTER_DATABASE_URL || process.env.DATABASE
 const pool = new Pool(
   connectionString
     ? {
-        connectionString,
-        ssl: connectionString.includes('sslmode=require') || connectionString.includes('neon.tech')
-          ? { rejectUnauthorized: false }
-          : undefined,
-      }
+      connectionString,
+      ssl: connectionString.includes('sslmode=require') || connectionString.includes('neon.tech')
+        ? { rejectUnauthorized: false }
+        : undefined,
+    }
     : {
-        host: process.env.POSTGRES_HOST || 'localhost',
-        port: Number(process.env.POSTGRES_PORT || 5432),
-        database: process.env.POSTGRES_DB || 'portfolio_db',
-        user: process.env.POSTGRES_USER || 'portfolio_admin',
-        password: process.env.POSTGRES_PASSWORD || 'postgres',
-      }
+      host: process.env.POSTGRES_HOST || 'localhost',
+      port: Number(process.env.POSTGRES_PORT || 5432),
+      database: process.env.POSTGRES_DB || 'portfolio_db',
+      user: process.env.POSTGRES_USER || 'portfolio_admin',
+      password: process.env.POSTGRES_PASSWORD || 'postgres',
+    }
 );
 
 async function seed() {
@@ -47,15 +47,16 @@ async function seed() {
     if (existingProfile.rows.length === 0) {
       await client.query(
         `INSERT INTO personal_profiles (
-          full_name, professional_title, subtitle, short_intro, summary,
+          full_name, professional_title, subtitle, short_intro, summary, profile_image_url,
           email, location, availability_status, availability_badge, years_experience_label
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           'Mohit Kumar',
           'Full Stack Developer | Software Engineer',
           'Building Scalable Backend Systems, Microservices & Modern Web Applications',
           'Software Developer focused on full-stack web engineering, resilient REST APIs, distributed microservices, and multi-tenant system design.',
           'Software Developer with experience in building full-stack applications, REST APIs, scalable backend systems, microservices, and multi-tenant applications.',
+          '/mohit-cutout.png',
           'mohit@mohitkumar.dev',
           'India',
           'Open to Software Engineering Opportunities',

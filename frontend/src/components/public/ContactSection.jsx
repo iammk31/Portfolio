@@ -11,7 +11,7 @@ export function ContactSection({ profile, socialLinks = [], settings }) {
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState(null);
 
-  const primaryEmail = profile?.email || settings?.primary_email || 'mohit@mohitkumar.dev';
+  const primaryEmail = profile?.email || settings?.primary_email || 'mohitkr0145@gmail.com';
 
   const handleCopyEmail = () => {
     navigator.clipboard.writeText(primaryEmail);
@@ -200,11 +200,10 @@ export function ContactSection({ profile, socialLinks = [], settings }) {
 
           {status && (
             <div
-              className={`flex items-start gap-2 p-3 rounded-lg font-mono text-xs border ${
-                status.type === 'success'
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                  : 'bg-red-50 border-red-300 text-red-800'
-              }`}
+              className={`flex items-start gap-2 p-3 rounded-lg font-mono text-xs border ${status.type === 'success'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                : 'bg-red-50 border-red-300 text-red-800'
+                }`}
             >
               {status.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
               <span>{status.text}</span>

@@ -274,19 +274,47 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
     if (heroRef.current) {
       heroRef.current.classList.remove('show-text', 'show-arch', 'show-photo', 'done', 'flashing');
     }
+    if (frameRef.current) {
+      frameRef.current.classList.remove('lit');
+      frameRef.current.style.setProperty('--r', '0px');
+    }
     setIsIntroRunning(true);
     go('enter');
   }, [go]);
 
+  const bloomRadiusRef = useRef({ current: 0, target: 0, raf: 0 });
+
   const handlePointerMove = (e) => {
     const frame = frameRef.current;
     if (!frame) return;
-    const r = frame.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * 100;
-    const y = ((e.clientY - r.top) / r.height) * 100;
-    frame.style.setProperty('--x', `${x}%`);
-    frame.style.setProperty('--y', `${y}%`);
-    frame.style.setProperty('--r', `${Math.max(r.width, r.height) * 0.42}px`);
+    const b = frame.getBoundingClientRect();
+    frame.style.setProperty('--x', `${e.clientX - b.left}px`);
+    frame.style.setProperty('--y', `${e.clientY - b.top}px`);
+  };
+
+  const setBloomLight = (on) => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const maxR = Math.hypot(frame.clientWidth, frame.clientHeight) * 1.15;
+    bloomRadiusRef.current.target = on ? maxR : 0;
+    frame.classList.toggle('lit', on);
+
+    if (!bloomRadiusRef.current.raf) {
+      const tick = () => {
+        const b = bloomRadiusRef.current;
+        b.current += (b.target - b.current) * 0.075;
+        if (Math.abs(b.target - b.current) < 0.5) b.current = b.target;
+        if (frameRef.current) {
+          frameRef.current.style.setProperty('--r', `${b.current}px`);
+        }
+        if (b.current !== b.target) {
+          bloomRadiusRef.current.raf = requestAnimationFrame(tick);
+        } else {
+          bloomRadiusRef.current.raf = 0;
+        }
+      };
+      bloomRadiusRef.current.raf = requestAnimationFrame(tick);
+    }
   };
 
   useEffect(() => {
@@ -689,12 +717,13 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
         @keyframes stageFlash{0%{opacity:0}14%{opacity:.55}100%{opacity:0}}
         .theatrical-hero .frame{position:absolute;inset:0;--x:50%;--y:30%;--r:0px;touch-action:manipulation}
         .theatrical-hero .frame img{position:absolute;left:50%;bottom:0;height:90%;width:auto;max-width:106%;transform:translateX(-50%);object-fit:contain;object-position:bottom;pointer-events:none;user-select:none}
-        .theatrical-hero #bw{opacity:0;filter:grayscale(1) contrast(1.12) brightness(1.4) blur(12px);transition:opacity 1s,filter 1.3s cubic-bezier(.2,.8,.2,1)}
-        .theatrical-hero.show-photo #bw{opacity:1;filter:grayscale(1) contrast(1.1) brightness(.88) blur(0)}
-        .theatrical-hero #col{opacity:0;transition:opacity .4s;-webkit-mask-image:radial-gradient(circle at var(--x) var(--y),#000 calc(var(--r)*.72),transparent var(--r));mask-image:radial-gradient(circle at var(--x) var(--y),#000 calc(var(--r)*.72),transparent var(--r))}
+        .theatrical-hero #edge{opacity:0;transition:opacity 1.1s .15s;filter:drop-shadow(0 6px 18px rgba(15,23,42,0.55))}
+        .theatrical-hero.show-photo #edge{opacity:1}
+        .theatrical-hero #bw{opacity:0;filter:grayscale(1) contrast(1.12) brightness(1.7) blur(14px);transition:opacity 1.1s,filter 1.4s cubic-bezier(.2,.8,.2,1)}
+        .theatrical-hero.show-photo #bw{opacity:1;filter:grayscale(1) contrast(1.12) brightness(.82) blur(0)}
+        .theatrical-hero.show-photo .frame.lit #bw{filter:grayscale(1) contrast(1.05) brightness(1.08) blur(0);transition:filter .6s}
+        .theatrical-hero #col{opacity:0;transition:opacity .4s;-webkit-mask-image:radial-gradient(circle at var(--x) var(--y),#000 calc(var(--r)*.72),transparent var(--r));mask-image:radial-gradient(circle at var(--x) var(--y),#000 calc(var(--r)*.72),transparent var(--r));filter:saturate(1.08)}
         .theatrical-hero.show-photo #col,.theatrical-hero.done #col{opacity:1}
-        .theatrical-hero .monogram-card{opacity:0;transform:translateY(24px);transition:opacity 1.1s,transform 1.1s cubic-bezier(.2,.8,.2,1)}
-        .theatrical-hero.show-photo .monogram-card,.theatrical-hero.done .monogram-card{opacity:1;transform:none}
       `}</style>
 
       <div className="absolute left-0 right-0 bottom-0 h-[24%] bg-gradient-to-t from-[#F4F1EA] via-[#ECE7DC]/65 to-transparent z-[1] pointer-events-none" />
@@ -801,25 +830,15 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
             role="img"
             aria-label={`Portrait of ${fullName}`}
             onPointerMove={handlePointerMove}
-            onPointerEnter={handlePointerMove}
+            onPointerEnter={(e) => {
+              handlePointerMove(e);
+              setBloomLight(true);
+            }}
+            onPointerLeave={() => setBloomLight(false)}
           >
-            {profile?.profile_image_url ? (
-              <>
-                <img id="bw" src={profile.profile_image_url} alt={fullName} />
-                <img id="col" src={profile.profile_image_url} alt={fullName} />
-              </>
-            ) : (
-              <div className="monogram-card absolute inset-x-[16%] bottom-8 top-[28%] flex flex-col items-center justify-center text-center p-6 pointer-events-none">
-                <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full border-2 border-white/40 bg-white/10 backdrop-blur-md flex items-center justify-center shadow-2xl mb-4">
-                  <span className="font-heading font-black text-5xl sm:text-6xl text-white tracking-tight">
-                    {initials}
-                  </span>
-                </div>
-                <p className="font-mono text-xs uppercase tracking-[0.2em] text-white/90">
-                  {profile?.availability_status || 'Full Stack Engineer'}
-                </p>
-              </div>
-            )}
+            <img id="edge" src="/mohit-edge.png" alt="" aria-hidden="true" />
+            <img id="bw" src={profile?.profile_image_url || '/mohit-cutout.png'} alt={fullName} />
+            <img id="col" src={profile?.profile_image_url || '/mohit-cutout.png'} alt={fullName} />
           </div>
         </div>
       </div>
