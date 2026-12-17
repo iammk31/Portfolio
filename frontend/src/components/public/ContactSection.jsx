@@ -55,7 +55,7 @@ export function ContactSection({ profile, socialLinks = [] }) {
                   <Mail className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-slate-400">Direct Email</p>
+                  <p className="text-xs font-mono text-slate-400">Email</p>
                   <p className="text-sm font-semibold text-white">{profile.email}</p>
                 </div>
               </a>

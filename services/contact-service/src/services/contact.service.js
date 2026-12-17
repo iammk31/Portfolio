@@ -1,6 +1,121 @@
 const nodemailer = require('nodemailer');
 const { query, publishEvent, HttpError } = require('@portfolio/shared');
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function buildInquiryEmail(inquiry) {
+  const name = escapeHtml(inquiry.name);
+  const email = escapeHtml(inquiry.email);
+  const subject = escapeHtml(inquiry.subject);
+  const message = escapeHtml(inquiry.message).replace(/\r?\n/g, '<br>');
+  const inquiryId = escapeHtml(inquiry.id ? `#${String(inquiry.id).padStart(4, '0')}` : 'New');
+  const receivedAt = escapeHtml(inquiry.createdAt
+    ? new Date(inquiry.createdAt).toLocaleString('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Kolkata',
+      })
+    : new Date().toLocaleString('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Kolkata',
+      }));
+
+  const html = `
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New Portfolio Inquiry</title>
+</head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f1f5f9;padding:32px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:620px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="background:linear-gradient(135deg,#2563eb,#7c3aed);padding:28px 32px;">
+              <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#dbeafe;">Portfolio Contact</p>
+              <h1 style="margin:0;font-size:24px;line-height:32px;color:#ffffff;">New inquiry received</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:24px;">
+                <tr>
+                  <td style="font-size:13px;color:#64748b;padding:0 0 5px;">INQUIRY</td>
+                  <td align="right" style="font-size:13px;color:#64748b;padding:0 0 5px;">${inquiryId}</td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="font-size:20px;line-height:28px;font-weight:700;color:#0f172a;">${subject}</td>
+                </tr>
+              </table>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;margin-bottom:24px;">
+                <tr>
+                  <td width="88" valign="top" style="padding:12px 12px 12px 0;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:700;color:#475569;">From</td>
+                  <td style="padding:12px 0;border-bottom:1px solid #e2e8f0;font-size:14px;color:#0f172a;">${name}</td>
+                </tr>
+                <tr>
+                  <td width="88" valign="top" style="padding:12px 12px 12px 0;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:700;color:#475569;">Email</td>
+                  <td style="padding:12px 0;border-bottom:1px solid #e2e8f0;font-size:14px;">
+                    <a href="mailto:${email}" style="color:#2563eb;text-decoration:none;">${email}</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td width="88" valign="top" style="padding:12px 12px 12px 0;font-size:13px;font-weight:700;color:#475569;">Received</td>
+                  <td style="padding:12px 0;font-size:14px;color:#0f172a;">${receivedAt} IST</td>
+                </tr>
+              </table>
+
+              <p style="margin:0 0 10px;font-size:13px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.7px;">Message</p>
+              <div style="background:#f8fafc;border-left:4px solid #3b82f6;border-radius:8px;padding:18px 20px;font-size:15px;line-height:24px;color:#334155;">${message}</div>
+
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-top:28px;">
+                <tr>
+                  <td style="border-radius:8px;background:#2563eb;">
+                    <a href="mailto:${email}?subject=${encodeURIComponent(`Re: ${inquiry.subject}`).replace(/%20/g, '+')}" style="display:inline-block;padding:12px 18px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">Reply to ${name}</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;line-height:18px;color:#64748b;">
+              This message was submitted through your portfolio contact form.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    'NEW PORTFOLIO INQUIRY',
+    '',
+    `Inquiry: ${inquiryId}`,
+    `Subject: ${inquiry.subject}`,
+    `From: ${inquiry.name}`,
+    `Email: ${inquiry.email}`,
+    `Received: ${receivedAt} IST`,
+    '',
+    'Message:',
+    inquiry.message,
+  ].join('\n');
+
+  return { html, text };
+}
+
 async function sendInquiryNotification(inquiry) {
   const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM_EMAIL, SMTP_FROM_NAME, ADMIN_EMAIL } = process.env;
   if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) return;
@@ -16,14 +131,16 @@ async function sendInquiryNotification(inquiry) {
     const fromAddress = SMTP_FROM_EMAIL || SMTP_USER;
     const fromName = SMTP_FROM_NAME || 'Mohit Kumar Portfolio';
     const recipient = ADMIN_EMAIL || SMTP_FROM_EMAIL || SMTP_USER;
+    const safeSubject = String(inquiry.subject).replace(/[\r\n]+/g, ' ').trim();
+    const emailTemplate = buildInquiryEmail(inquiry);
 
     await transporter.sendMail({
       from: `"${fromName}" <${fromAddress}>`,
       to: recipient,
       replyTo: inquiry.email,
-      subject: `[Portfolio Inquiry] ${inquiry.subject}`,
-      text: `New inquiry from ${inquiry.name} (${inquiry.email}):\n\n${inquiry.message}`,
-      html: `<p><strong>From:</strong> ${inquiry.name} (${inquiry.email})</p><p><strong>Subject:</strong> ${inquiry.subject}</p><hr/><p>${String(inquiry.message).replace(/\n/g, '<br/>')}</p>`,
+      subject: `[Portfolio Inquiry] ${safeSubject}`,
+      text: emailTemplate.text,
+      html: emailTemplate.html,
     });
   } catch (err) {
     console.warn('[contact-service] SMTP notification failed:', err.message);
@@ -53,11 +170,13 @@ async function createInquiry(data, meta) {
     actor: rows[0].name,
   });
 
-  sendInquiryNotification({
+  await sendInquiryNotification({
     name: data.name.trim(),
     email: data.email.trim(),
     subject: data.subject.trim(),
     message: data.message.trim(),
+    id: rows[0].id,
+    createdAt: rows[0].created_at,
   });
 
   return rows[0];

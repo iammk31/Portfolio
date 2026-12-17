@@ -82,8 +82,8 @@ export function AdminLayout({ activeModule, onSelectModule, children }) {
             <Terminal className="w-4 h-4 text-white" />
           </div>
           <div>
-            <span className="font-display font-bold text-white text-sm block leading-none">Portfolio CMS</span>
-            <span className="text-[11px] font-mono text-blue-400">Single ADMIN</span>
+            <span className="font-display font-bold text-white text-sm block leading-none">Mohit Kumar</span>
+            <span className="text-[11px] font-mono text-blue-400">ADMIN</span>
           </div>
         </Link>
         <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-slate-400 hover:text-white">

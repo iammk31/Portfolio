@@ -192,7 +192,6 @@ export function HeroSection({ profile, interests = [], socialLinks = [], activeR
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
                   </div>
-                  <span className="text-[11px] font-mono text-slate-400">developer.profile.ts</span>
                 </div>
 
                 <div className="flex items-center gap-4">
