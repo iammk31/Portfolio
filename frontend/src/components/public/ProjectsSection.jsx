@@ -1,16 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, ArrowRight, FolderGit2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Layers, Search } from 'lucide-react';
+import { ProjectBinder } from './ProjectBinder';
 import { ProjectCard } from './ProjectCard';
 
 export function ProjectsSection({ projects = [], categories = [], previewMode = false }) {
+  const navigate = useNavigate();
+  const [showArchive, setShowArchive] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('all');
-  const [onlyFeatured, setOnlyFeatured] = useState(false);
   const [search, setSearch] = useState('');
 
   const filtered = useMemo(() => {
     return projects.filter((p) => {
-      if (onlyFeatured && !p.is_featured) return false;
       if (selectedCategory !== 'all' && p.category_id !== selectedCategory) return false;
       const q = search.trim().toLowerCase();
       if (!q) return true;
@@ -21,97 +23,122 @@ export function ProjectsSection({ projects = [], categories = [], previewMode = 
         (p.technologies || []).some((t) => t.name.toLowerCase().includes(q))
       );
     });
-  }, [projects, selectedCategory, onlyFeatured, search]);
+  }, [projects, selectedCategory, search]);
+
+  const handleProjectClick = (project) => {
+    const path = previewMode ? `/projects/${project.slug}?preview=true` : `/projects/${project.slug}`;
+    navigate(path);
+  };
+
+  const skipToNext = () => {
+    const target = document.getElementById('currently-working') || document.getElementById('learning') || document.getElementById('certification') || document.getElementById('contact');
+    if (target) {
+      window.dispatchEvent(new CustomEvent('lenis-scroll-to', { detail: { target: `#${target.id}`, duration: 1.2 } }));
+      target.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
 
   return (
-    <section id="projects" className="py-20 sm:py-24 relative">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
-          <div>
-            <span className="text-xs font-mono uppercase tracking-widest text-blue-400">
-              Engineering Showcase
-            </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-white mt-2">
-              Projects &amp; System Case Studies
-            </h2>
-            <p className="text-slate-400 mt-2 max-w-2xl text-sm sm:text-base">
-              Full-stack applications, enterprise platforms, verification systems, and backend architectures.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search projects or tech..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <button
-              onClick={() => setOnlyFeatured((f) => !f)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
-                onlyFeatured
-                  ? 'bg-violet-600 border-violet-500 text-white'
-                  : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              Featured Only
-            </button>
-          </div>
-        </div>
-
-        {/* Category Filter */}
-        <div className="flex flex-wrap gap-2 mb-8">
-          <button
-            onClick={() => setSelectedCategory('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
-              selectedCategory === 'all'
-                ? 'bg-blue-600 border-blue-500 text-white'
-                : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-            }`}
+    <section id="projects" className="relative w-full bg-[#ECE8DF] text-[#141414]">
+      <div className="max-w-6xl mx-auto px-6 md:px-16 pt-16 md:pt-24 pb-4 flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div>
+          <span className="font-mono text-xs uppercase tracking-[0.2em] text-[#2563EB] block mb-2">
+            CASE DOSSIER // SHIPPED SYSTEMS
+          </span>
+          <h2
+            className="font-black text-5xl sm:text-7xl md:text-8xl tracking-[-0.02em] uppercase text-[#141414] leading-[0.86]"
+            style={{ fontFamily: "'Big Shoulders Display', Impact, sans-serif" }}
           >
-            All Projects ({projects.length})
-          </button>
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedCategory(cat.id)}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                selectedCategory === cat.id
-                  ? 'bg-blue-600 border-blue-500 text-white'
-                  : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              {cat.name}
-            </button>
-          ))}
+            SHIPPED <span className="text-[#2563EB]">SYSTEMS</span>.
+          </h2>
+          <p className="font-mono text-xs sm:text-sm text-[#5E5A54] max-w-xl mt-4 leading-relaxed">
+            Full-stack applications, enterprise workflows, AI platforms, and distributed backends—scroll or drag to flip through the 3D dossier, or open the full archive.
+          </p>
         </div>
 
-        {filtered.length === 0 ? (
-          <div className="glass-panel rounded-2xl p-12 text-center border border-white/10">
-            <FolderGit2 className="w-10 h-10 text-slate-500 mx-auto mb-3" />
-            <p className="text-slate-300 font-medium">No projects match the current filter.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((project, idx) => (
-              <ProjectCard key={project.id} project={project} index={idx} previewMode={previewMode} />
-            ))}
-          </div>
-        )}
-
-        <div className="mt-10 text-center">
-          <Link
-            to="/projects"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl glass-panel hover:bg-white/10 border border-white/15 text-sm font-semibold text-white transition-all"
-          >
-            Open Full Projects Directory
-            <ArrowRight className="w-4 h-4 text-blue-400" />
-          </Link>
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowArchive((prev) => !prev)}
+          className="self-start md:self-end inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-[rgba(20,20,20,0.16)] bg-white/85 hover:bg-[#141414] hover:text-[#F4F1EA] text-[#141414] font-mono text-xs uppercase tracking-wider transition-colors"
+        >
+          <Layers size={14} className="text-[#2563EB]" />
+          <span>{showArchive ? 'Back to 3D Binder' : `All Projects (${projects.length})`}</span>
+        </button>
       </div>
+
+      <AnimatePresence mode="wait">
+        {showArchive ? (
+          <motion.div
+            key="archive"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.25 }}
+            className="max-w-6xl mx-auto px-6 md:px-16 py-10 space-y-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('all')}
+                  className={`px-3 py-1.5 rounded-full font-mono text-xs border transition-colors ${
+                    selectedCategory === 'all'
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-white text-[#141414] border-[rgba(20,20,20,0.14)]'
+                  }`}
+                >
+                  All ({projects.length})
+                </button>
+                {categories.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(c.id)}
+                    className={`px-3 py-1.5 rounded-full font-mono text-xs border transition-colors ${
+                      selectedCategory === c.id
+                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                        : 'bg-white text-[#141414] border-[rgba(20,20,20,0.14)]'
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-[#5E5A54] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search projects..."
+                  className="w-full pl-9 pr-3 py-2 rounded-full bg-white border border-[rgba(20,20,20,0.14)] font-mono text-xs text-[#141414] focus:outline-none focus:border-[#2563EB]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filtered.map((p, idx) => (
+                <ProjectCard key={p.id} project={p} index={idx} previewMode={previewMode} />
+              ))}
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="binder"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <ProjectBinder
+              projects={projects}
+              allCount={projects.length}
+              onProjectClick={handleProjectClick}
+              onOpenArchive={() => setShowArchive(true)}
+              onSkipSection={skipToNext}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

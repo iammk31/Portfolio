@@ -1,8 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePortfolio } from '../../context/PortfolioContext';
 import { portfolioApi } from '../../api/portfolioApi';
-import { Navbar } from '../../components/public/Navbar';
-import { Footer } from '../../components/public/Footer';
+import { useLenis } from '../../hooks/useLenis';
+import { LoadingScreen } from '../../components/public/LoadingScreen';
+import { DigitalWorldCanvas } from '../../components/public/DigitalWorldCanvas';
+import { NavMenu } from '../../components/public/NavMenu';
+import { MenuStage } from '../../components/public/MenuStage';
+import { SectionTransition } from '../../components/public/SectionTransition';
 import { HeroSection } from '../../components/public/HeroSection';
 import { AboutSection } from '../../components/public/AboutSection';
 import { SkillsSection } from '../../components/public/SkillsSection';
@@ -25,7 +29,10 @@ function getSessionId() {
 
 export function HomePage() {
   const { data, loading, error, previewMode, reload } = usePortfolio();
+  const [introDone, setIntroDone] = useState(() => Boolean(sessionStorage.getItem('mk_intro_seen')));
   const trackedRef = useRef(false);
+
+  useLenis(true);
 
   useEffect(() => {
     if (!trackedRef.current && !previewMode) {
@@ -50,23 +57,20 @@ export function HomePage() {
     }
   }, [data?.seo]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center gap-4">
-        <div className="w-10 h-10 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
-        <p className="text-sm font-mono text-slate-400">Loading portfolio architecture...</p>
-      </div>
-    );
+  const accent = data?.settings?.accent_primary || '#2563EB';
+
+  if (loading && !data) {
+    return <LoadingScreen onComplete={() => setIntroDone(true)} accent={accent} />;
   }
 
   if (error || !data) {
     return (
-      <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center p-6 text-center">
-        <h1 className="text-2xl font-bold text-white">Unable to Load Portfolio</h1>
-        <p className="text-slate-400 mt-2 max-w-md">{error || 'Backend services may still be starting up.'}</p>
+      <div className="min-h-screen bg-[#F4F1EA] text-[#141414] flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="font-heading text-4xl font-black uppercase">Unable to Load Portfolio</h1>
+        <p className="font-mono text-xs text-[#5E5A54] mt-2 max-w-md">{error || 'Backend services may still be starting up.'}</p>
         <button
           onClick={() => reload(previewMode)}
-          className="mt-5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
+          className="mt-5 px-6 py-2.5 rounded-full bg-[#2563EB] text-white font-mono text-xs uppercase font-semibold"
         >
           Retry
         </button>
@@ -76,9 +80,9 @@ export function HomePage() {
 
   if (data.settings?.maintenance_mode && !previewMode) {
     return (
-      <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center p-6 text-center">
-        <h1 className="font-display text-3xl font-bold text-white">Portfolio Maintenance</h1>
-        <p className="text-slate-400 mt-2 max-w-md">
+      <div className="min-h-screen bg-[#F4F1EA] text-[#141414] flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="font-heading text-5xl font-black uppercase">Portfolio Maintenance</h1>
+        <p className="font-mono text-xs text-[#5E5A54] mt-2 max-w-md">
           This portfolio is currently undergoing scheduled updates. Please check back shortly.
         </p>
       </div>
@@ -99,42 +103,70 @@ export function HomePage() {
     switch (section.section_key) {
       case 'hero':
         return (
-          <HeroSection
-            key={section.id}
-            profile={data.profile}
-            interests={data.interests}
-            socialLinks={data.socialLinks}
-            activeResume={data.activeResume}
-            settings={data.settings}
-          />
+          <React.Fragment key={section.id}>
+            <HeroSection
+              profile={data.profile}
+              interests={data.interests}
+              socialLinks={data.socialLinks}
+              activeResume={data.activeResume}
+              settings={data.settings}
+            />
+            <SectionTransition from="#F4F1EA" to="#F4F1EA" variant="ribbon-wave" accentColor={accent} />
+          </React.Fragment>
         );
       case 'about':
         return (
-          <AboutSection
-            key={section.id}
-            about={data.about}
-            profile={data.profile}
-            education={data.education}
-            stats={verifiedStats}
-          />
+          <React.Fragment key={section.id}>
+            <AboutSection
+              about={data.about}
+              profile={data.profile}
+              interests={data.interests}
+              education={data.education}
+              stats={verifiedStats}
+            />
+            <SectionTransition from="#F4F1EA" to="#F4F1EA" variant="wave" />
+          </React.Fragment>
         );
       case 'skills':
-        return <SkillsSection key={section.id} categories={data.skillCategories} skills={data.skills} />;
-      case 'projects':
         return (
-          <ProjectsSection
-            key={section.id}
-            projects={data.projects}
-            categories={data.projectCategories}
-            previewMode={previewMode}
-          />
+          <React.Fragment key={section.id}>
+            <SkillsSection categories={data.skillCategories} skills={data.skills} />
+            <SectionTransition from="#F4F1EA" to="#ECE8DF" variant="curve" />
+          </React.Fragment>
         );
       case 'experience':
-        return <ExperienceSection key={section.id} experiences={data.experiences} previewMode={previewMode} />;
+        return (
+          <React.Fragment key={section.id}>
+            <ExperienceSection experiences={data.experiences} previewMode={previewMode} />
+          </React.Fragment>
+        );
+      case 'projects':
+        return (
+          <React.Fragment key={section.id}>
+            <SectionTransition
+              from="#ECE8DF"
+              to="#ECE8DF"
+              variant="ribbon-wave"
+              accentColor={accent}
+              items={['SHIPPED SYSTEMS', 'MICROSERVICES & APIS', 'FULL-STACK PLATFORMS', 'CASE STUDIES']}
+            />
+            <ProjectsSection
+              projects={data.projects}
+              categories={data.projectCategories}
+              previewMode={previewMode}
+            />
+            <SectionTransition from="#ECE8DF" to="#F4F1EA" variant="wave" />
+          </React.Fragment>
+        );
       case 'currently_working':
         return <CurrentlyWorkingSection key={section.id} updates={data.currentlyWorking} />;
       case 'learning':
-        return <LearningSection key={section.id} topics={data.learningTopics} />;
+        return (
+          <React.Fragment key={section.id}>
+            <SectionTransition from="#F4F1EA" to="#ECE8DF" variant="wave-alt" />
+            <LearningSection topics={data.learningTopics} />
+          </React.Fragment>
+        );
       case 'timeline':
         return <TimelineSection key={section.id} items={data.timeline} />;
       case 'certifications':
@@ -146,17 +178,44 @@ export function HomePage() {
           />
         );
       case 'contact':
-        return <ContactSection key={section.id} profile={data.profile} socialLinks={data.socialLinks} />;
+        return (
+          <React.Fragment key={section.id}>
+            <SectionTransition
+              from="#F4F1EA"
+              to="#ECE8DF"
+              variant="ribbon-wave"
+              accentColor={accent}
+              items={[
+                'AVAILABLE FOR WORK',
+                'FULL-STACK & BACKEND SYSTEMS',
+                'OPEN TO COLLABORATION',
+                "LET'S BUILD SOMETHING REMARKABLE",
+              ]}
+            />
+            <ContactSection profile={data.profile} socialLinks={data.socialLinks} settings={data.settings} />
+          </React.Fragment>
+        );
       default:
         return null;
     }
   };
 
   return (
-    <div className="min-h-screen bg-obsidian text-slate-100 flex flex-col">
-      <Navbar />
-      <main className="flex-1">{orderedSections.map(renderSection)}</main>
-      <Footer />
+    <div className="relative min-h-screen bg-[#F4F1EA] text-[#141414]">
+      {!introDone && (
+        <LoadingScreen
+          accent={accent}
+          onComplete={() => {
+            sessionStorage.setItem('mk_intro_seen', '1');
+            setIntroDone(true);
+          }}
+        />
+      )}
+      <DigitalWorldCanvas accentHex={accent} />
+      <NavMenu />
+      <MenuStage>
+        <main className="relative z-10 w-full overflow-x-clip">{orderedSections.map(renderSection)}</main>
+      </MenuStage>
     </div>
   );
 }

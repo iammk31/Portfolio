@@ -1,124 +1,241 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Compass, Layers, Target, Sparkles, GraduationCap, Code2 } from 'lucide-react';
+import { GraduationCap, Calendar } from 'lucide-react';
 import { FormattedText } from '../common/RichTextEditor';
 
-function AnimatedCounter({ value, label }) {
-  const [count, setCount] = useState(0);
+const FOCUS_BOTTOM = 0.49;
+const FADE_END = 0.84;
 
+function AnimatedStat({ value, label }) {
+  const [shown, setShown] = useState(0);
   useEffect(() => {
     const target = Number(value) || 0;
     if (target === 0) {
-      setCount(0);
+      setShown(0);
       return;
     }
-    let current = 0;
-    const step = Math.max(1, Math.ceil(target / 24));
+    let cur = 0;
+    const step = Math.max(1, Math.ceil(target / 20));
     const timer = setInterval(() => {
-      current += step;
-      if (current >= target) {
-        setCount(target);
+      cur += step;
+      if (cur >= target) {
+        setShown(target);
         clearInterval(timer);
       } else {
-        setCount(current);
+        setShown(cur);
       }
     }, 30);
     return () => clearInterval(timer);
   }, [value]);
 
   return (
-    <div className="glass-panel rounded-2xl p-5 border border-white/10 text-center">
-      <div className="font-display text-3xl sm:text-4xl font-extrabold gradient-text">{count}</div>
-      <div className="text-xs sm:text-sm text-slate-400 mt-1 font-medium">{label}</div>
+    <div className="border border-[rgba(20,20,20,0.1)] bg-white/80 rounded-xl px-4 py-3 text-left">
+      <div
+        className="font-black text-3xl text-[#2563EB] leading-none"
+        style={{ fontFamily: "'Big Shoulders Display', Impact, sans-serif" }}
+      >
+        {shown}
+      </div>
+      <div className="font-mono text-[10px] uppercase tracking-wider text-[#5E5A54] mt-1">{label}</div>
     </div>
   );
 }
 
-export function AboutSection({ about, profile, education = [], stats = {} }) {
+function renderWithAccentDot(text) {
+  const upper = String(text || '').toUpperCase();
+  const idx = upper.indexOf('I');
+  if (idx === -1) return upper;
+  return (
+    <span>
+      {upper.slice(0, idx)}
+      <span className="relative inline-block">
+        I
+        <span
+          aria-hidden="true"
+          className="absolute -top-[0.06em] left-1/2 -translate-x-1/2 w-[0.095em] h-[0.095em] rounded-full bg-[#2563EB]"
+        />
+      </span>
+      {upper.slice(idx + 1)}
+    </span>
+  );
+}
+
+export function AboutSection({ about, profile, interests = [], education = [], stats = {} }) {
+  const itemRefs = useRef([]);
+
+  const disciplines =
+    interests.length > 0
+      ? interests.map((i) => i.label.toUpperCase())
+      : ['BACKEND ENGINEERING', 'FULL-STACK WEB', 'MICROSERVICES ARCHITECTURE', 'DISTRIBUTED SYSTEMS', 'API DEVELOPMENT', 'CLOUD & DEVOPS'];
+
+  useEffect(() => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      itemRefs.current.forEach((el) => {
+        if (el) {
+          el.style.opacity = '1';
+          el.style.filter = 'blur(0px)';
+        }
+      });
+      return;
+    }
+
+    let rafId = 0;
+    const updateFocus = () => {
+      rafId = 0;
+      const vh = window.innerHeight || 800;
+      for (let i = 0; i < itemRefs.current.length; i++) {
+        const el = itemRefs.current[i];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const centerNorm = (rect.top + rect.height * 0.5) / vh;
+        if (centerNorm <= FOCUS_BOTTOM) {
+          el.style.opacity = '1';
+          el.style.filter = 'blur(0px)';
+        } else {
+          const raw = (centerNorm - FOCUS_BOTTOM) / (FADE_END - FOCUS_BOTTOM);
+          const t = Math.min(1, Math.max(0, raw));
+          const eased = t * t * (3 - 2 * t);
+          el.style.opacity = (1 - eased * 0.9).toFixed(3);
+          el.style.filter = `blur(${(eased * 4.5).toFixed(2)}px)`;
+        }
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateFocus);
+    };
+    updateFocus();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [disciplines.length]);
+
+  const scrollToContact = (e) => {
+    e.preventDefault();
+    window.dispatchEvent(new CustomEvent('lenis-scroll-to', { detail: { target: '#contact' } }));
+    const el = document.getElementById('contact');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   if (!about && !profile) return null;
 
-  const cards = [
-    { title: 'Development Journey', content: about?.journey, Icon: Compass, color: 'text-blue-400' },
-    { title: 'Professional Background', content: about?.background || profile?.summary, Icon: Code2, color: 'text-cyan-400' },
-    { title: 'Areas of Expertise', content: about?.areas_of_expertise, Icon: Layers, color: 'text-violet-400' },
-    { title: 'Engineering Interests', content: about?.engineering_interests, Icon: Sparkles, color: 'text-emerald-400' },
-    { title: 'Development Philosophy', content: about?.development_philosophy, Icon: Target, color: 'text-amber-400' },
-    { title: 'Career Goals', content: about?.career_goals, Icon: Target, color: 'text-pink-400' },
-  ].filter((c) => Boolean(c.content));
-
   return (
-    <section id="about" className="py-20 sm:py-24 relative">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-80px' }}
-          className="max-w-3xl mb-12"
-        >
-          <span className="text-xs font-mono uppercase tracking-widest text-blue-400">About Me</span>
-          <h2 className="font-display text-3xl sm:text-4xl font-bold text-white mt-2">
-            {about?.headline || 'Engineering Software Systems End-to-End'}
+    <section
+      id="about"
+      className="relative w-full bg-[#F4F1EA] text-[#141414] border-t border-[rgba(20,20,20,0.08)] px-6 md:px-12 lg:px-16"
+    >
+      <div className="max-w-[1520px] mx-auto w-full grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-12 lg:gap-16 items-start">
+        {/* Left Column: Sticky Statement & Narrative */}
+        <div className="md:col-span-6 md:sticky md:top-0 md:min-h-screen flex flex-col justify-center items-start md:items-end md:text-right pt-24 md:py-16">
+          <span className="font-mono text-xs uppercase tracking-[0.2em] text-[#5E5A54] mb-3">
+            01 // ABOUT &amp; PHILOSOPHY
+          </span>
+          <h2
+            className="font-black uppercase text-[#2563EB] leading-[0.92] tracking-[-0.02em]"
+            style={{
+              fontFamily: "'Big Shoulders Display', Impact, sans-serif",
+              fontSize: 'clamp(2.3rem, 3.6vw, 4rem)',
+            }}
+          >
+            {about?.headline || 'ENGINEERING SCALABLE BACKENDS & MODERN WEB SYSTEMS'}
           </h2>
-        </motion.div>
 
-        {/* Verified Portfolio Statistics */}
-        {about?.show_verified_stats !== false && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
-            <AnimatedCounter value={stats.projectsCount || 0} label="Published Projects" />
-            <AnimatedCounter value={stats.skillsCount || 0} label="Technical Skills" />
-            <AnimatedCounter value={stats.learningCount || 0} label="Active Learning Topics" />
-            <AnimatedCounter value={stats.certificationsCount || 0} label="Certifications & Awards" />
+          <div className="mt-5 max-w-[560px] text-[15px] md:text-[17px] leading-[1.5] text-[#141414] font-body space-y-3">
+            <FormattedText
+              text={about?.background || profile?.summary}
+              className="text-[15px] md:text-[17px] leading-[1.5] text-[#141414] space-y-2"
+            />
+            {about?.development_philosophy && (
+              <p className="text-sm text-[#5E5A54] italic font-mono">{about.development_philosophy}</p>
+            )}
           </div>
-        )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {cards.map(({ title, content, Icon, color }, idx) => (
-            <motion.div
-              key={title}
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-60px' }}
-              transition={{ delay: idx * 0.05 }}
-              className="glass-panel rounded-2xl p-6 border border-white/10 hover:border-blue-500/30 transition-colors"
-            >
-              <div className="flex items-center gap-3 mb-3">
-                <div className="p-2.5 rounded-xl bg-white/5 border border-white/10">
-                  <Icon className={`w-5 h-5 ${color}`} />
-                </div>
-                <h3 className="font-display font-semibold text-white text-base">{title}</h3>
-              </div>
-              <FormattedText text={content} className="text-sm text-slate-300 leading-relaxed space-y-1.5" />
-            </motion.div>
-          ))}
+          {about?.show_verified_stats !== false && (
+            <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full max-w-[540px]">
+              <AnimatedStat value={stats.projectsCount || 0} label="Projects" />
+              <AnimatedStat value={stats.skillsCount || 0} label="Skills" />
+              <AnimatedStat value={stats.learningCount || 0} label="Exploring" />
+              <AnimatedStat value={stats.certificationsCount || 0} label="Credentials" />
+            </div>
+          )}
+
+          <a
+            href="#contact"
+            onClick={scrollToContact}
+            className="mt-7 font-mono text-xs md:text-[13.5px] tracking-[0.14em] uppercase text-[#2563EB] hover:text-[#141414] transition-colors font-semibold"
+          >
+            [ PUT ME TO WORK ]
+          </a>
         </div>
 
-        {/* Education (shown only when Admin populates Education records) */}
-        {education.length > 0 && (
-          <div className="mt-12">
-            <h3 className="font-display text-xl font-bold text-white flex items-center gap-2.5 mb-5">
-              <GraduationCap className="w-5 h-5 text-blue-400" />
-              Education
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {education.map((edu) => (
-                <div key={edu.id} className="glass-panel rounded-2xl p-5 border border-white/10">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h4 className="font-semibold text-white">{edu.degree}</h4>
-                      <p className="text-sm text-blue-300">{edu.institution}</p>
-                      {edu.field_of_study && <p className="text-xs text-slate-400 mt-0.5">{edu.field_of_study}</p>}
-                    </div>
-                    <span className="text-xs font-mono text-slate-400 shrink-0">
-                      {edu.start_date ? edu.start_date.slice(0, 4) : ''} — {edu.is_current ? 'Present' : edu.end_date ? edu.end_date.slice(0, 4) : ''}
-                    </span>
-                  </div>
-                  {edu.description && <p className="text-sm text-slate-300 mt-3">{edu.description}</p>}
-                </div>
-              ))}
+        {/* Right Column: Monumental Scroll-Driven Discipline Stack */}
+        <div
+          className="md:col-span-6 flex flex-col items-start gap-2 md:gap-2.5 pt-4 pb-24 md:pt-[48vh] md:pb-[50vh] select-none"
+          style={{ fontFamily: "'Big Shoulders Display', Impact, sans-serif" }}
+        >
+          {disciplines.map((label, idx) => (
+            <div
+              key={`${label}-${idx}`}
+              ref={(el) => {
+                itemRefs.current[idx] = el;
+              }}
+              className="flex flex-col items-start font-black leading-[0.84] tracking-[-0.015em] uppercase text-[#141414] will-change-[opacity,filter]"
+              style={{ fontSize: 'clamp(3.2rem, 6.8vw, 7rem)' }}
+            >
+              {idx === 0 ? renderWithAccentDot(label) : label}
             </div>
-          </div>
-        )}
+          ))}
+        </div>
       </div>
+
+      {/* Education Sub-Grid if populated by Admin */}
+      {education.length > 0 && (
+        <div id="education" className="max-w-6xl mx-auto py-16 border-t border-[rgba(20,20,20,0.08)]">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+            <h3
+              className="font-black text-4xl sm:text-6xl uppercase tracking-tight text-[#141414]"
+              style={{ fontFamily: "'Big Shoulders Display', Impact, sans-serif" }}
+            >
+              EDUCATIONAL <span className="text-[#2563EB]">JOURNEY</span>.
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {education.map((edu, index) => (
+              <motion.div
+                key={edu.id}
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5, delay: index * 0.1 }}
+                className="border border-[rgba(20,20,20,0.1)] bg-white rounded-2xl p-6 sm:p-8 hover:border-[#2563EB]/60 hover:shadow-[0_14px_34px_rgba(20,20,20,0.08)] transition-all"
+              >
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <div className="flex items-center gap-2 font-mono text-xs text-[#2563EB] uppercase font-semibold">
+                    <GraduationCap size={14} />
+                    <span>{edu.degree}</span>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#5E5A54] flex items-center gap-1">
+                    <Calendar size={12} className="text-[#2563EB]" />
+                    {edu.start_date?.slice(0, 4)} — {edu.is_current ? 'Present' : edu.end_date?.slice(0, 4)}
+                  </span>
+                </div>
+                <h4 className="font-heading font-bold text-2xl uppercase text-[#141414]">{edu.institution}</h4>
+                {edu.field_of_study && <p className="font-mono text-xs text-[#5E5A54] mt-1">{edu.field_of_study}</p>}
+                {edu.description && (
+                  <p className="font-mono text-xs text-[#5E5A54] mt-4 border-l border-[rgba(20,20,20,0.14)] pl-3 leading-relaxed">
+                    {edu.description}
+                  </p>
+                )}
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

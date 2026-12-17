@@ -4,16 +4,23 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        display: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['Space Grotesk', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        heading: ['Big Shoulders Display', 'Impact', 'sans-serif'],
+        display: ['Big Shoulders Display', 'Plus Jakarta Sans', 'Inter', 'sans-serif'],
+        body: ['Manrope', 'Space Grotesk', 'sans-serif'],
+        serif: ['Instrument Serif', 'Georgia', 'serif'],
         mono: ['JetBrains Mono', 'monospace'],
       },
       colors: {
         obsidian: '#06080f',
         charcoal: '#0b0f1a',
         surface: '#111827',
-        electric: '#3b82f6',
-        violet: '#8b5cf6',
+        ivory: '#F4F1EA',
+        parchment: '#ECE8DF',
+        ink: '#141414',
+        mutedInk: '#5E5A54',
+        electric: '#2563EB',
+        violet: '#7C3AED',
       },
       backgroundImage: {
         'grid-pattern':

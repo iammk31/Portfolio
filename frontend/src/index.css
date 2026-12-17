@@ -3,31 +3,40 @@
 @tailwind utilities;
 
 :root {
-  --accent-primary: #3b82f6;
-  --accent-secondary: #8b5cf6;
+  --accent-primary: #2563eb;
+  --accent-secondary: #4f46e5;
   --glass-opacity: 0.65;
+  --ivory: #F4F1EA;
+  --parchment: #ECE8DF;
+  --ink: #141414;
+  --muted-ink: #5E5A54;
 }
 
 @layer base {
+  html {
+    background-color: #F4F1EA;
+  }
+
   body {
-    background-color: #06080f;
-    color: #f1f5f9;
-    overflow-x: hidden;
+    overflow-x: clip;
+    background-color: #F4F1EA;
+    color: #141414;
+    font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: #06080f;
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #1e293b;
+    background: rgba(20, 20, 20, 0.22);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+    background: rgba(37, 99, 235, 0.55);
   }
 }
 
@@ -39,12 +48,28 @@
 }
 
 .gradient-text {
-  background: linear-gradient(135deg, var(--accent-primary, #3b82f6), var(--accent-secondary, #8b5cf6), #22d3ee);
+  background: linear-gradient(135deg, var(--accent-primary, #2563eb), var(--accent-secondary, #4f46e5), #0ea5e9);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
+@keyframes sectionRibbonScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-33.3333%, 0, 0);
+  }
+}
+
+.section-ribbon-track {
+  animation: sectionRibbonScroll 26s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .section-ribbon-track {
+    animation: none;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
