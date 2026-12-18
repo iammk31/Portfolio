@@ -117,7 +117,53 @@ function buildInquiryEmail(inquiry) {
 }
 
 async function sendInquiryNotification(inquiry) {
-  const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM_EMAIL, SMTP_FROM_NAME, ADMIN_EMAIL } = process.env;
+  const {
+    RESEND_API_KEY,
+    SMTP_HOST,
+    SMTP_PORT,
+    SMTP_SECURE,
+    SMTP_USER,
+    SMTP_PASS,
+    SMTP_FROM_EMAIL,
+    SMTP_FROM_NAME,
+    ADMIN_EMAIL,
+  } = process.env;
+
+  const fromAddress = SMTP_FROM_EMAIL || SMTP_USER || 'onboarding@resend.dev';
+  const fromName = SMTP_FROM_NAME || 'Mohit Kumar Portfolio';
+  const recipient = ADMIN_EMAIL || SMTP_FROM_EMAIL || SMTP_USER;
+  const safeSubject = String(inquiry.subject).replace(/[\r\n]+/g, ' ').trim();
+  const emailTemplate = buildInquiryEmail(inquiry);
+
+  // Prefer HTTPS email API when configured (Render Free tier blocks outbound SMTP ports 25/465/587)
+  if (RESEND_API_KEY && recipient) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: `${fromName} <${fromAddress}>`,
+          to: [recipient],
+          reply_to: inquiry.email,
+          subject: `[Portfolio Inquiry] ${safeSubject}`,
+          html: emailTemplate.html,
+          text: emailTemplate.text,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        console.warn(`[contact-service] Resend API failed (${res.status}):`, body);
+      }
+      return;
+    } catch (err) {
+      console.warn('[contact-service] Resend API error:', err.message);
+    }
+  }
+
   if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) return;
 
   try {
@@ -126,13 +172,10 @@ async function sendInquiryNotification(inquiry) {
       port: Number(SMTP_PORT || 587),
       secure: String(SMTP_SECURE).toLowerCase() === 'true',
       auth: { user: SMTP_USER, pass: SMTP_PASS },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
     });
-
-    const fromAddress = SMTP_FROM_EMAIL || SMTP_USER;
-    const fromName = SMTP_FROM_NAME || 'Mohit Kumar Portfolio';
-    const recipient = ADMIN_EMAIL || SMTP_FROM_EMAIL || SMTP_USER;
-    const safeSubject = String(inquiry.subject).replace(/[\r\n]+/g, ' ').trim();
-    const emailTemplate = buildInquiryEmail(inquiry);
 
     await transporter.sendMail({
       from: `"${fromName}" <${fromAddress}>`,
@@ -161,22 +204,25 @@ async function createInquiry(data, meta) {
     ]
   );
 
-  await publishEvent('contact.created', {
+  // Fire-and-forget event + email notification so blocked outbound SMTP (e.g. Render free tier) never causes a 502 timeout
+  publishEvent('contact.created', {
     serviceName: 'contact-service',
     entityType: 'contact_inquiry',
     entityId: rows[0].id,
     action: 'create',
     summary: `New contact inquiry from ${rows[0].name}: "${rows[0].subject}"`,
     actor: rows[0].name,
-  });
+  }).catch(() => {});
 
-  await sendInquiryNotification({
+  sendInquiryNotification({
     name: data.name.trim(),
     email: data.email.trim(),
     subject: data.subject.trim(),
     message: data.message.trim(),
     id: rows[0].id,
     createdAt: rows[0].created_at,
+  }).catch((err) => {
+    console.warn('[contact-service] Background notification error:', err.message);
   });
 
   return rows[0];
