@@ -89,7 +89,13 @@ export function HomePage() {
     );
   }
 
-  const orderedSections = (data.sections || []).filter((s) => previewMode || s.is_enabled);
+  const defaultSections = [
+    { id: 'fallback-hero', section_key: 'hero', is_enabled: true },
+    { id: 'fallback-about', section_key: 'about', is_enabled: true },
+    { id: 'fallback-contact', section_key: 'contact', is_enabled: true },
+  ];
+  const rawSections = data.sections && data.sections.length > 0 ? data.sections : defaultSections;
+  const orderedSections = rawSections.filter((s) => previewMode || s.is_enabled);
   const verifiedStats = {
     projectsCount: (data.projects || []).filter((p) => p.is_published).length,
     skillsCount: (data.skills || []).filter((s) => s.is_published).length,
